@@ -59,6 +59,14 @@ jobs:
           npm run test
           npm run build
 
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v1
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test server and offline SDK
+        run: dotnet test Sources/EasyVault.Tests/EasyVault.Tests.csproj --configuration Release --filter 'FullyQualifiedName!~EasyVault.Tests.SDKTests.GetSecrets' -p:ShouldRunNpmInstall=false
+
       - name: Display GitVersion outputs
         run: |
           echo "SemVer: ${{ steps.gitversion.outputs.SemVer }}"
@@ -113,11 +121,6 @@ jobs:
             ${{ steps.tags.outputs.ghcr_tag }}
             ${{ steps.tags.outputs.ghcr_tag_latest }}
 
-      #Build/pack the project
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v1
-        with:
-          dotnet-version: 10.0.x
       - name: Build and Pack NuGet package
         run: |
           cd Sources/EasyVault.SDK

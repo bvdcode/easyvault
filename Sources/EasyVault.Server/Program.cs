@@ -1,4 +1,5 @@
 using EasyVault.Server.Database;
+using EasyVault.Server.Extensions;
 using EasyVault.Server.Services;
 using EasyVault.Server.Healthchecks;
 using Microsoft.EntityFrameworkCore;
@@ -12,10 +13,12 @@ namespace EasyVault.Server
     {
         public static void Main(string[] args)
         {
-            var builder = WebApplication.CreateBuilder(args);
+            WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
             string[] corsOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
                 ?? throw new ArgumentNullException(null, "Allowed origins cannot be null.");
             builder.Services.AddControllers();
+            builder.Services.AddTrustedProxies(builder.Configuration);
+            builder.Services.AddVaultRateLimiting(builder.Configuration);
             builder.Services.AddDbContext<AppDbContext>(x => x.UseSqlite(builder.Configuration["SqliteConnectionString"]))
                 .AddDefaultCorsWithOrigins(corsOrigins)
                 .AddSingleton<IVault, MemoryVaultService>()
@@ -24,8 +27,12 @@ namespace EasyVault.Server
                 .AddCheck<SealingHealthCheck>("Vault")
                 .AddCheck<DatabaseHealthCheck<AppDbContext>>("Database");
 
-            var app = builder.Build();
-            app.UseCors().UseDefaultFiles();
+            WebApplication app = builder.Build();
+            app.UseForwardedHeaders();
+            app.UseDefaultFiles();
+            app.UseRouting();
+            app.UseCors();
+            app.UseRateLimiter();
             app.MapStaticAssets();
             app.UseAuthorization();
             app.MapControllers();

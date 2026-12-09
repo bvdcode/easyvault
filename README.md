@@ -88,6 +88,19 @@ Settings in `Sources/EasyVault.Server/appsettings.json`:
 
 You can override these with ASP.NET Core environment variables.
 
+### Trusted proxies
+
+Set `TRUSTED_PROXIES` to a comma-separated list of proxy IP addresses or CIDR
+ranges, for example `172.30.0.2,fd00:30::2`. Use the addresses that EasyVault
+sees for the proxies, such as Traefik's address on the container network.
+EasyVault uses `X-Forwarded-For` through the configured proxy hops. Configure
+these proxies to append the actual connecting peer and trust upstream headers
+only from your own proxies. If you configure a CIDR range, reserve it for
+trusted proxy peers. When `TRUSTED_PROXIES` is unset, EasyVault uses the
+connection address. `CF-Connecting-IP` and `X-Real-IP` are ignored.
+
+### Automatic unsealing
+
 Set `BOOTSTRAP_SECRET` to the vault encryption key to unseal the latest matching
 stored vault automatically when the server starts. Without this variable, the
 vault keeps the default manual-unseal behavior.

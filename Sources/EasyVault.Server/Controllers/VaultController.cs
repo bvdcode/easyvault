@@ -3,10 +3,11 @@ using EasyVault.Server.Models;
 using Microsoft.AspNetCore.Mvc;
 using EasyExtensions.Extensions;
 using EasyVault.Server.Database;
+using EasyVault.Server.Extensions;
 using EasyVault.Server.Services;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
-using EasyExtensions.AspNetCore.Extensions;
 using System.ComponentModel.DataAnnotations;
 
 namespace EasyVault.Server.Controllers
@@ -16,9 +17,10 @@ namespace EasyVault.Server.Controllers
     {
         [HttpGet("/api/v1/vault/{key}")]
         [HttpGet("/api/v2/vault/{key}")]
+        [EnableRateLimiting(VaultRateLimiting.ManagementPolicy)]
         public async Task<IEnumerable<VaultSecret>> GetVaultAsync([FromRoute][Required] string key)
         {
-            string ip = Request.GetRemoteAddress();
+            string ip = HttpContext.GetClientAddress();
             string userAgent = Request.Headers.UserAgent.ToString() ?? "unknown";
             AccessEvent accessEvent = new()
             {
@@ -41,16 +43,17 @@ namespace EasyVault.Server.Controllers
             {
                 return [];
             }
-            var result = foundVault.DecryptSecrets(key);
+            IEnumerable<VaultSecret> result = foundVault.DecryptSecrets(key);
             _vault.Unseal(result);
             return result;
         }
 
         [HttpPost("/api/v1/vault/{key}")]
         [HttpPost("/api/v2/vault/{key}")]
+        [EnableRateLimiting(VaultRateLimiting.ManagementPolicy)]
         public async Task<IActionResult> UpdateVaultAsync([FromRoute][Required] string key, [FromBody] IEnumerable<VaultSecret> secrets)
         {
-            string ip = Request.GetRemoteAddress();
+            string ip = HttpContext.GetClientAddress();
             string userAgent = Request.Headers.UserAgent.ToString() ?? "unknown";
             AccessEvent accessEvent = new()
             {
@@ -69,7 +72,7 @@ namespace EasyVault.Server.Controllers
             {
                 return BadRequest("Secrets cannot be null or empty.");
             }
-            foreach (var secret in secrets)
+            foreach (VaultSecret secret in secrets)
             {
                 if (string.IsNullOrWhiteSpace(secret.AppName))
                 {
@@ -98,9 +101,10 @@ namespace EasyVault.Server.Controllers
 
         [HttpGet("/api/v1/vault/secrets/{keyId}")]
         [HttpGet("/api/v2/vault/secrets/{keyId}")]
+        [EnableRateLimiting(VaultRateLimiting.SecretReadPolicy)]
         public async Task<IActionResult> GetSecret(Guid keyId, [FromQuery] string format = "json")
         {
-            string ip = Request.GetRemoteAddress();
+            string ip = HttpContext.GetClientAddress();
             string userAgent = Request.Headers.UserAgent.ToString() ?? "unknown";
             AccessEvent accessEvent = new()
             {
@@ -130,8 +134,8 @@ namespace EasyVault.Server.Controllers
             }
             else if (format == "plain")
             {
-                var sb = new StringBuilder();
-                foreach (var kvp in result.Values)
+                StringBuilder sb = new();
+                foreach (KeyValuePair<string, string> kvp in result.Values)
                 {
                     sb.AppendLine($"{kvp.Key}={kvp.Value}");
                 }

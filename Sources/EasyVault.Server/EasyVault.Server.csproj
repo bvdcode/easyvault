@@ -9,6 +9,7 @@
 		<SpaProxyServerUrl>https://localhost:51031</SpaProxyServerUrl>
 	</PropertyGroup>
 	<ItemGroup>
+		<PackageReference Include="EasyExtensions.Analyzers" Version="3.0.75" PrivateAssets="all" />
 		<PackageReference Include="EasyExtensions.AspNetCore" Version="3.0.70" />
 		<PackageReference Include="EasyExtensions.EntityFrameworkCore" Version="3.0.70" />
 		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="10.0.10" />
