@@ -117,6 +117,7 @@ namespace EasyVault.Server.Controllers
             await _dbContext.SaveChangesAsync();
             if (_vault.IsSealed)
             {
+                _logger.LogWarning("Secret read rejected from {RemoteAddress}: the vault is sealed.", ip);
                 return Unauthorized("Vault is sealed. Unseal it first.");
             }
             VaultSecret? result = _vault.GetSecrets(keyId);

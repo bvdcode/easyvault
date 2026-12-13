@@ -18,6 +18,8 @@ namespace EasyVault.Server.Services
             string? bootstrapSecret = configuration[BootstrapSecretConfigurationKey];
             if (string.IsNullOrWhiteSpace(bootstrapSecret))
             {
+                logger.LogInformation("Automatic vault unsealing skipped: {ConfigurationKey} is unset or blank.",
+                    BootstrapSecretConfigurationKey);
                 return;
             }
 
