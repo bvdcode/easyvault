@@ -9,7 +9,7 @@ namespace EasyVault.Tests
         public void GetSecrets_ShouldReturnNull_WhenKeyDoesNotExist()
         {
             var vault = new MemoryVaultService();
-            vault.Unseal(
+            vault.Unseal("owner",
             [
                 new VaultSecret
                 {

@@ -1,40 +1,48 @@
-﻿using EasyVault.Server.Models;
+using EasyVault.Server.Models;
 
 namespace EasyVault.Server.Services
 {
-    public class MemoryVaultService() : IVault
+    public class MemoryVaultService : IVault
     {
-        public bool IsSealed => GetSealedStatus();
+        private readonly Dictionary<Guid, VaultSecret> _secrets = [];
+        private readonly Dictionary<string, Guid[]> _ownerKeys = [];
+        private readonly Lock _lock = new();
 
-        private static readonly Dictionary<Guid, VaultSecret> _secrets = [];
-
-        private static bool GetSealedStatus()
+        public bool IsSealed
         {
-            return _secrets.Count == 0;
+            get
+            {
+                lock (_lock)
+                {
+                    return _secrets.Count == 0;
+                }
+            }
         }
 
         public VaultSecret? GetSecrets(Guid keyId)
         {
-            if (IsSealed)
+            lock (_lock)
             {
-                throw new InvalidOperationException("Vault is sealed. Cannot access secrets.");
+                return _secrets.GetValueOrDefault(keyId);
             }
-            if (_secrets.TryGetValue(keyId, out var secrets))
-            {
-                return secrets;
-            }
-            return null;
         }
 
-        public void Unseal(IEnumerable<VaultSecret> secrets)
+        public void Unseal(string owner, VaultSecret[] secrets)
         {
-            if (secrets == null || !secrets.Any())
+            lock (_lock)
             {
-                throw new ArgumentException("Secrets cannot be null or empty.", nameof(secrets));
-            }
-            foreach (var secret in secrets)
-            {
-                _secrets[secret.KeyId] = secret;
+                if (_ownerKeys.TryGetValue(owner, out Guid[]? previous))
+                {
+                    foreach (Guid id in previous)
+                    {
+                        _secrets.Remove(id);
+                    }
+                }
+                foreach (VaultSecret secret in secrets)
+                {
+                    _secrets[secret.KeyId] = secret;
+                }
+                _ownerKeys[owner] = secrets.Select(s => s.KeyId).ToArray();
             }
         }
     }

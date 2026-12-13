@@ -6,6 +6,6 @@ namespace EasyVault.Server.Services
     {
         bool IsSealed { get; }
         VaultSecret? GetSecrets(Guid keyId);
-        void Unseal(IEnumerable<VaultSecret> secrets);
+        void Unseal(string owner, VaultSecret[] secrets);
     }
 }

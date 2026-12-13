@@ -146,7 +146,14 @@ GET /api/v1/vault/secrets/{keyId}?format=json|plain
 
 Also available: `GET /api/v1/vault/{password}` — decrypts the latest vault for this password and unseals in‑memory cache.
 
-Note: the password (`{password}`) is used only for encryption/decryption and is not stored (only its SHA‑512 hash).
+A key ID is reserved for the master key that created it, including after removal
+from the vault. A save containing an ID owned by another vault returns HTTP
+`409` and rejects the entire snapshot.
+
+When upgrading an existing database, open each vault once with its original
+master key. Automatic unsealing also registers that vault. This reserves IDs
+from its encrypted history. Until all old vaults have been opened, saving new
+IDs returns HTTP `503`; registered IDs can still be read and updated.
 
 ## .NET SDK (optional)
 

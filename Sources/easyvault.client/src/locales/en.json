@@ -32,6 +32,8 @@
     }
   },
   "vaultList": {
+    "keyIdConflict": "A key ID belongs to another vault.",
+    "keyRegistrationPending": "Open each existing vault once with its master key before adding new key IDs.",
     "fetchError": "Can't receive data from server - {{error}}",
     "loadingMessage": "Loading your secrets...",
     "emptyMessage": "Empty - let's create something?",

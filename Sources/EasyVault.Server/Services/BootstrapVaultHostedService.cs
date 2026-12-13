@@ -1,14 +1,11 @@
-using EasyExtensions.Extensions;
-using EasyVault.Server.Database;
-using EasyVault.Server.Models;
-using Microsoft.EntityFrameworkCore;
+using EasyExtensions.Mediator;
+using EasyVault.Server.Requests;
 
 namespace EasyVault.Server.Services
 {
     public class BootstrapVaultHostedService(
         IConfiguration configuration,
         IServiceScopeFactory serviceScopeFactory,
-        IVault vault,
         ILogger<BootstrapVaultHostedService> logger) : IHostedService
     {
         private const string BootstrapSecretConfigurationKey = "BOOTSTRAP_SECRET";
@@ -24,37 +21,24 @@ namespace EasyVault.Server.Services
             }
 
             await using AsyncServiceScope scope = serviceScopeFactory.CreateAsyncScope();
-            AppDbContext dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            string keyHash = bootstrapSecret.Sha512();
-            Vault? storedVault = await dbContext.Vaults
-                .AsNoTracking()
-                .OrderByDescending(candidate => candidate.CreatedAt)
-                .FirstOrDefaultAsync(
-                    candidate => candidate.SecretKeyHashSha512 == keyHash,
-                    cancellationToken);
-
-            if (storedVault is null)
+            ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
+            OpenVaultResult result = await sender.Send(new OpenVault(bootstrapSecret), cancellationToken);
+            if (result.Status == VaultOperationStatus.KeyIdConflict)
             {
-                logger.LogWarning(
-                    "No persisted vault matches {ConfigurationKey}. The vault remains sealed.",
+                logger.LogError("Automatic unsealing stopped because a key ID belongs to another vault.");
+                return;
+            }
+            if (result.Secrets.Length == 0)
+            {
+                logger.LogWarning("No stored secrets match {ConfigurationKey}. The vault remains sealed.",
                     BootstrapSecretConfigurationKey);
                 return;
             }
 
-            VaultSecret[] secrets = storedVault.DecryptSecrets(bootstrapSecret).ToArray();
-            if (secrets.Length == 0)
-            {
-                logger.LogWarning(
-                    "The persisted vault matching {ConfigurationKey} contains no secrets. The vault remains sealed.",
-                    BootstrapSecretConfigurationKey);
-                return;
-            }
-
-            vault.Unseal(secrets);
             logger.LogInformation(
                 "Vault unsealed from {ConfigurationKey} with {SecretCount} secret entries.",
                 BootstrapSecretConfigurationKey,
-                secrets.Length);
+                result.Secrets.Length);
         }
 
         public Task StopAsync(CancellationToken cancellationToken)

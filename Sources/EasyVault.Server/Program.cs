@@ -17,6 +17,7 @@ namespace EasyVault.Server
             string[] corsOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
                 ?? throw new ArgumentNullException(null, "Allowed origins cannot be null.");
             builder.Services.AddControllers();
+            builder.Services.AddMediator();
             builder.Services.AddTrustedProxies(builder.Configuration);
             builder.Services.AddVaultRateLimiting(builder.Configuration);
             builder.Services.AddDbContext<AppDbContext>(x => x.UseSqlite(builder.Configuration["SqliteConnectionString"]))

@@ -19,6 +19,9 @@ namespace EasyVault.Server.Database
         [Column("encrypted_data")]
         public string EncryptedData { get; set; } = string.Empty;
 
+        [Column("key_ids_registered")]
+        public bool KeyIdsRegistered { get; set; }
+
         [Column("salt")]
         public byte[] Salt { get; set; } = [];
 

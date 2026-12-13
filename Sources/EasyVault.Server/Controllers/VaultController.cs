@@ -1,24 +1,24 @@
 using System.Text;
 using EasyVault.Server.Models;
 using Microsoft.AspNetCore.Mvc;
-using EasyExtensions.Extensions;
+using EasyExtensions.Mediator;
+using EasyVault.Server.Requests;
 using EasyVault.Server.Database;
 using EasyVault.Server.Extensions;
 using EasyVault.Server.Services;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 using System.ComponentModel.DataAnnotations;
 
 namespace EasyVault.Server.Controllers
 {
     [ApiController]
-    public class VaultController(ILogger<VaultController> _logger, AppDbContext _dbContext, IVault _vault) : ControllerBase
+    public class VaultController(ILogger<VaultController> _logger, AppDbContext _dbContext, IVault _vault, ISender sender) : ControllerBase
     {
         [HttpGet("/api/v1/vault/{key}")]
         [HttpGet("/api/v2/vault/{key}")]
         [EnableRateLimiting(VaultRateLimiting.ManagementPolicy)]
-        public async Task<IEnumerable<VaultSecret>> GetVaultAsync([FromRoute][Required] string key)
+        public async Task<IActionResult> GetVaultAsync([FromRoute][Required] string key, CancellationToken token)
         {
             string ip = HttpContext.GetClientAddress();
             string userAgent = Request.Headers.UserAgent.ToString() ?? "unknown";
@@ -31,27 +31,19 @@ namespace EasyVault.Server.Controllers
             };
             await _dbContext.AccessEvents.AddAsync(accessEvent);
             await _dbContext.SaveChangesAsync();
-            if (string.IsNullOrWhiteSpace(key))
+            OpenVaultResult result = await sender.Send(new OpenVault(key), token);
+            return result.Status switch
             {
-                return [];
-            }
-            string keyHash = key.Sha512();
-            var foundVault = await _dbContext.Vaults
-                .OrderByDescending(v => v.CreatedAt)
-                .FirstOrDefaultAsync(v => v.SecretKeyHashSha512 == keyHash);
-            if (foundVault == null)
-            {
-                return [];
-            }
-            IEnumerable<VaultSecret> result = foundVault.DecryptSecrets(key);
-            _vault.Unseal(result);
-            return result;
+                VaultOperationStatus.Success => Ok(result.Secrets),
+                VaultOperationStatus.KeyIdConflict => KeyIdConflict(),
+                _ => throw new InvalidOperationException($"Unexpected vault status: {result.Status}.")
+            };
         }
 
         [HttpPost("/api/v1/vault/{key}")]
         [HttpPost("/api/v2/vault/{key}")]
         [EnableRateLimiting(VaultRateLimiting.ManagementPolicy)]
-        public async Task<IActionResult> UpdateVaultAsync([FromRoute][Required] string key, [FromBody] IEnumerable<VaultSecret> secrets)
+        public async Task<IActionResult> UpdateVaultAsync([FromRoute][Required] string key, [FromBody] VaultSecret[] secrets, CancellationToken token)
         {
             string ip = HttpContext.GetClientAddress();
             string userAgent = Request.Headers.UserAgent.ToString() ?? "unknown";
@@ -68,7 +60,7 @@ namespace EasyVault.Server.Controllers
             {
                 return BadRequest("Key cannot be null or empty.");
             }
-            if (secrets == null || !secrets.Any())
+            if (secrets is null || secrets.Length == 0)
             {
                 return BadRequest("Secrets cannot be null or empty.");
             }
@@ -87,16 +79,22 @@ namespace EasyVault.Server.Controllers
                     return BadRequest("Values cannot be null or empty.");
                 }
             }
-            Vault foundVault = new()
+            if (secrets.DistinctBy(s => s.KeyId).Count() != secrets.Length)
             {
-                CreatedFromIpAddress = ip,
-                CreatedFromUserAgent = userAgent,
+                return BadRequest("Key IDs must be unique within a vault.");
+            }
+
+            VaultOperationStatus status = await sender.Send(new SaveVault(key, secrets, ip, userAgent), token);
+            return status switch
+            {
+                VaultOperationStatus.Success => Ok("Vault updated successfully."),
+                VaultOperationStatus.KeyIdConflict => KeyIdConflict(),
+                VaultOperationStatus.RegistrationPending => Problem(
+                    statusCode: StatusCodes.Status503ServiceUnavailable,
+                    type: "urn:easyvault:key-registration-pending",
+                    title: "Open each existing vault with its master key before registering new key IDs."),
+                _ => throw new InvalidOperationException($"Unexpected vault status: {status}.")
             };
-            _dbContext.Vaults.Add(foundVault);
-            foundVault.EncryptSecrets(key, secrets);
-            await _dbContext.SaveChangesAsync();
-            _vault.Unseal(secrets);
-            return Ok("Vault updated successfully.");
         }
 
         [HttpGet("/api/v1/vault/secrets/{keyId}")]
@@ -147,6 +145,11 @@ namespace EasyVault.Server.Controllers
                 return BadRequest("Invalid format specified. Use 'json' or 'plain'.");
             }
         }
+
+        private ObjectResult KeyIdConflict() => Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            type: "urn:easyvault:key-id-conflict",
+            title: "A key ID belongs to another vault.");
 
         private static bool IsAllowed(VaultSecret found, string remoteAddress, string userAgent)
         {

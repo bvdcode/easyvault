@@ -5,6 +5,7 @@ import React, {
   useCallback,
   ReactNode,
 } from "react";
+import { vaultErrorMessage } from "../utils/vaultErrorMessage";
 import { VaultData } from "../types";
 import { VaultApiService } from "../services";
 import { toast } from "react-toastify";
@@ -45,7 +46,7 @@ export const VaultProvider: React.FC<{ children: ReactNode }> = ({
       } catch (err) {
         toast.error(
           t("vaultList.fetchError", {
-            error: err instanceof Error ? err.message : String(err),
+            error: err instanceof Error ? vaultErrorMessage(err, t) : String(err),
           }),
         );
       } finally {
@@ -79,7 +80,7 @@ export const VaultProvider: React.FC<{ children: ReactNode }> = ({
     } catch (err) {
       toast.error(
         t("vaultList.saveError", {
-          error: err instanceof Error ? err.message : String(err),
+          error: err instanceof Error ? vaultErrorMessage(err, t) : String(err),
         }),
       );
     } finally {

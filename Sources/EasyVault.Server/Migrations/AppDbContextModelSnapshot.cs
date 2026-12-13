@@ -15,7 +15,7 @@ namespace EasyVault.Server.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.8");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
 
             modelBuilder.Entity("EasyVault.Server.Database.AccessEvent", b =>
                 {
@@ -57,6 +57,39 @@ namespace EasyVault.Server.Migrations
                     b.ToTable("access_events");
                 });
 
+            modelBuilder.Entity("EasyVault.Server.Database.SecretKeyClaim", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<byte[]>("KeyIdHash")
+                        .IsRequired()
+                        .HasColumnType("BLOB")
+                        .HasColumnName("key_id_hash");
+
+                    b.Property<string>("OwnerKeyHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("owner_key_hash");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyIdHash")
+                        .IsUnique();
+
+                    b.ToTable("secret_key_claims");
+                });
+
             modelBuilder.Entity("EasyVault.Server.Database.Vault", b =>
                 {
                     b.Property<Guid>("Id")
@@ -87,6 +120,10 @@ namespace EasyVault.Server.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("hash_algorithm");
+
+                    b.Property<bool>("KeyIdsRegistered")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("key_ids_registered");
 
                     b.Property<byte[]>("Salt")
                         .IsRequired()

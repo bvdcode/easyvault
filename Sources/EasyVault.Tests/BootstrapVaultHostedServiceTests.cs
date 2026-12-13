@@ -1,5 +1,6 @@
 using EasyVault.Server.Database;
 using EasyVault.Server.Models;
+using EasyVault.Server.Requests;
 using EasyVault.Server.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -20,12 +21,11 @@ namespace EasyVault.Tests
             await using ServiceProvider serviceProvider = CreateServiceProvider(connection);
             Guid secretId = Guid.NewGuid();
             await SaveVaultAsync(serviceProvider, BootstrapSecret, secretId);
-            RecordingVault vault = new();
+            IVault vault = serviceProvider.GetRequiredService<IVault>();
             IConfiguration configuration = CreateConfiguration(BootstrapSecret);
             BootstrapVaultHostedService hostedService = CreateHostedService(
                 serviceProvider,
-                configuration,
-                vault);
+                configuration);
 
             await hostedService.StartAsync(CancellationToken.None);
 
@@ -44,12 +44,11 @@ namespace EasyVault.Tests
             await using SqliteConnection connection = await CreateOpenConnectionAsync();
             await using ServiceProvider serviceProvider = CreateServiceProvider(connection);
             await SaveVaultAsync(serviceProvider, BootstrapSecret, Guid.NewGuid());
-            RecordingVault vault = new();
+            IVault vault = serviceProvider.GetRequiredService<IVault>();
             IConfiguration configuration = CreateConfiguration("different-secret");
             BootstrapVaultHostedService hostedService = CreateHostedService(
                 serviceProvider,
-                configuration,
-                vault);
+                configuration);
 
             await hostedService.StartAsync(CancellationToken.None);
 
@@ -61,12 +60,11 @@ namespace EasyVault.Tests
         {
             await using SqliteConnection connection = await CreateOpenConnectionAsync();
             await using ServiceProvider serviceProvider = CreateServiceProvider(connection);
-            RecordingVault vault = new();
+            IVault vault = serviceProvider.GetRequiredService<IVault>();
             IConfiguration configuration = CreateConfiguration(null);
             BootstrapVaultHostedService hostedService = CreateHostedService(
                 serviceProvider,
-                configuration,
-                vault);
+                configuration);
 
             await hostedService.StartAsync(CancellationToken.None);
 
@@ -75,14 +73,12 @@ namespace EasyVault.Tests
 
         private static BootstrapVaultHostedService CreateHostedService(
             ServiceProvider serviceProvider,
-            IConfiguration configuration,
-            IVault vault)
+            IConfiguration configuration)
         {
             IServiceScopeFactory scopeFactory = serviceProvider.GetRequiredService<IServiceScopeFactory>();
             return new BootstrapVaultHostedService(
                 configuration,
                 scopeFactory,
-                vault,
                 NullLogger<BootstrapVaultHostedService>.Instance);
         }
 
@@ -109,6 +105,8 @@ namespace EasyVault.Tests
         private static ServiceProvider CreateServiceProvider(SqliteConnection connection)
         {
             ServiceCollection services = new();
+            services.AddMediator(options => options.RegisterServicesFromAssemblyContaining<OpenVault>());
+            services.AddSingleton<IVault, MemoryVaultService>();
             services.AddSingleton(connection);
             services.AddDbContext<AppDbContext>((serviceProvider, options) =>
                 options.UseSqlite(serviceProvider.GetRequiredService<SqliteConnection>()));
