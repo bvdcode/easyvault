@@ -154,13 +154,27 @@ jobs:
         if: steps.gitversion.outputs.CommitsSinceVersionSource > 0
         run: dotnet nuget push *.nupkg --skip-duplicate --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
 
-      #Create release
+      - name: Prepare release notes
+        if: steps.gitversion.outputs.CommitsSinceVersionSource > 0
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.tags.outputs.version_tag }}
+        run: |
+          previous_tag=$(git describe --first-parent --tags --abbrev=0 --match 'v[0-9]*' --exclude "$RELEASE_TAG" "$GITHUB_SHA")
+          {
+            printf '## Changes\n\n'
+            git log --reverse --format='- %s' "$previous_tag..$GITHUB_SHA"
+            printf '\n[Full changelog](%s/%s/compare/%s...%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$previous_tag" "$RELEASE_TAG"
+          } > "$RUNNER_TEMP/release-notes.md"
+
       - name: Create GitHub Release (only if version advanced)
         if: ${{ steps.gitversion.outputs.CommitsSinceVersionSource > 0 }}
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ steps.tags.outputs.version_tag }}
           name: Release ${{ steps.tags.outputs.version_tag }}
+          commit: ${{ github.sha }}
+          bodyFile: ${{ runner.temp }}/release-notes.md
           draft: false
           prerelease: false
           token: ${{ github.token }}
