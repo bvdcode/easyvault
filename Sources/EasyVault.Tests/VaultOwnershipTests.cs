@@ -101,8 +101,10 @@ namespace EasyVault.Tests
             await AddLegacy("one", secret);
             await AddLegacy("two", Entry(secret.KeyId, "conflict"));
             Assert.That((await Open("one")).Status, Is.EqualTo(VaultOperationStatus.Success));
-            Assert.That((await Open("two")).Status, Is.EqualTo(VaultOperationStatus.KeyIdConflict));
-            Assert.That(await Save("two", Entry()), Is.EqualTo(VaultOperationStatus.KeyIdConflict));
+            OpenVaultResult second = await Open("two");
+            Assert.That(second.Status, Is.EqualTo(VaultOperationStatus.Success));
+            Assert.That(second.Secrets, Is.Empty);
+            Assert.That(await Save("two", Entry()), Is.EqualTo(VaultOperationStatus.Success));
             Assert.That(_cache.GetSecrets(secret.KeyId)!.AppName, Is.EqualTo(secret.AppName));
         }
 

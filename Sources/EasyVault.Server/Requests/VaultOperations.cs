@@ -9,7 +9,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace EasyVault.Server.Requests
 {
     public class VaultOperations(AppDbContext database, IVault cache) :
-        IRequestHandler<OpenVault, OpenVaultResult>, IRequestHandler<SaveVault, VaultOperationStatus>
+        IRequestHandler<OpenVault, OpenVaultResult>, IRequestHandler<SaveVault, VaultOperationStatus>,
+        IRequestHandler<RegisterVaultHistory, bool>
     {
         // Publish committed snapshots to this process in the same order as their database transactions.
         private static readonly SemaphoreSlim PublicationGate = new(1, 1);
@@ -21,7 +22,6 @@ namespace EasyVault.Server.Requests
             await PublicationGate.WaitAsync(token);
             try
             {
-                await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(token);
                 Vault? latest = await database.Vaults.AsNoTracking()
                     .Where(v => v.SecretKeyHashSha512 == owner)
                     .OrderByDescending(v => v.CreatedAt)
@@ -29,19 +29,19 @@ namespace EasyVault.Server.Requests
                     .FirstOrDefaultAsync(token);
                 if (latest is null)
                 {
-                    return new(VaultOperationStatus.Success, []);
+                    return new(VaultOperationStatus.Success, [], 0);
                 }
 
-                VaultKeyRegistry registry = new(database, owner);
-                if (!await registry.RegisterHistoryAsync(key, token))
+                VaultKeyRegistry registry = new(database);
+                if (!latest.KeyIdsRegistered)
                 {
-                    return new(VaultOperationStatus.KeyIdConflict, []);
+                    await RegisterHistoryAsync(registry, [key], token);
                 }
 
                 VaultSecret[] secrets = latest.DecryptSecrets(key).ToArray();
-                await transaction.CommitAsync(token);
-                cache.Unseal(owner, secrets);
-                return new(VaultOperationStatus.Success, secrets);
+                VaultSecret[] ownedSecrets = await registry.GetOwnedSecretsAsync(owner, secrets, token);
+                cache.Unseal(owner, ownedSecrets);
+                return new(VaultOperationStatus.Success, ownedSecrets, ownedSecrets.Length);
             }
             finally
             {
@@ -56,13 +56,9 @@ namespace EasyVault.Server.Requests
             try
             {
                 await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(token);
-                VaultKeyRegistry registry = new(database, owner);
-                if (!await registry.RegisterHistoryAsync(request.Key, token))
-                {
-                    return VaultOperationStatus.KeyIdConflict;
-                }
-
-                VaultOperationStatus status = await registry.ReserveAsync(request.Secrets.Select(s => s.KeyId), token);
+                VaultKeyRegistry registry = new(database);
+                await registry.RegisterHistoryAsync([request.Key], token);
+                VaultOperationStatus status = await registry.ReserveAsync(owner, request.Secrets.Select(s => s.KeyId), token);
                 if (status != VaultOperationStatus.Success)
                 {
                     return status;
@@ -85,6 +81,30 @@ namespace EasyVault.Server.Requests
             {
                 PublicationGate.Release();
             }
+        }
+
+        public async Task<bool> Handle(RegisterVaultHistory request, CancellationToken token)
+        {
+            await PublicationGate.WaitAsync(token);
+            try
+            {
+                return await RegisterHistoryAsync(new VaultKeyRegistry(database), request.Keys, token);
+            }
+            finally
+            {
+                PublicationGate.Release();
+            }
+        }
+
+        private async Task<bool> RegisterHistoryAsync(VaultKeyRegistry registry, string[] keys, CancellationToken token)
+        {
+            await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(token);
+            bool registered = await registry.RegisterHistoryAsync(keys, token);
+            if (registered)
+            {
+                await transaction.CommitAsync(token);
+            }
+            return registered;
         }
     }
 }

@@ -12,7 +12,6 @@ function App() {
   return (
     <Box className="app">
       <ThemeProvider>
-        <VaultProvider>
           <ConfirmProvider>
             <BrowserRouter basename="/">
               <Box
@@ -28,7 +27,14 @@ function App() {
                 }}
               >
                 <Routes>
-                  <Route path="/vault" element={<VaultPage />} />
+                  <Route
+                    path="/vault"
+                    element={
+                      <VaultProvider>
+                        <VaultPage />
+                      </VaultProvider>
+                    }
+                  />
                   <Route path="*" element={<LoginPage />} />
                 </Routes>
               </Box>
@@ -36,7 +42,6 @@ function App() {
             </BrowserRouter>
             <CssBaseline enableColorScheme={true} />
           </ConfirmProvider>
-        </VaultProvider>
       </ThemeProvider>
     </Box>
   );

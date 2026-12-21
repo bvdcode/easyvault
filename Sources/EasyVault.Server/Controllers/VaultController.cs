@@ -35,7 +35,6 @@ namespace EasyVault.Server.Controllers
             return result.Status switch
             {
                 VaultOperationStatus.Success => Ok(result.Secrets),
-                VaultOperationStatus.KeyIdConflict => KeyIdConflict(),
                 _ => throw new InvalidOperationException($"Unexpected vault status: {result.Status}.")
             };
         }
@@ -92,7 +91,7 @@ namespace EasyVault.Server.Controllers
                 VaultOperationStatus.RegistrationPending => Problem(
                     statusCode: StatusCodes.Status503ServiceUnavailable,
                     type: "urn:easyvault:key-registration-pending",
-                    title: "Open each existing vault with its master key before registering new key IDs."),
+                    title: "Complete the vault history registration before adding new key IDs."),
                 _ => throw new InvalidOperationException($"Unexpected vault status: {status}.")
             };
         }

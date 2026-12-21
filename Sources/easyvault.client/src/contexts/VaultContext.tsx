@@ -11,13 +11,18 @@ import { VaultApiService } from "../services";
 import { toast } from "react-toastify";
 import { useTranslation } from "react-i18next";
 
+interface OpenVault {
+  password: string;
+  data: VaultData[];
+  hasChanges: boolean;
+}
+
 interface VaultContextType {
   vaultData: VaultData[];
   isLoading: boolean;
   hasChanges: boolean;
   password: string | null;
-  setPassword: (password: string | null) => void;
-  loadVaultData: (password: string) => Promise<void>;
+  loadVaultData: (password: string, signal: AbortSignal) => Promise<boolean>;
   updateVaultData: (
     updater: VaultData[] | ((prev: VaultData[]) => VaultData[]),
   ) => void;
@@ -30,53 +35,69 @@ const VaultContext = createContext<VaultContextType | undefined>(undefined);
 export const VaultProvider: React.FC<{ children: ReactNode }> = ({
   children,
 }) => {
-  const { t } = useTranslation();
-  const [vaultData, setVaultData] = useState<VaultData[]>([]);
+  const { t, i18n } = useTranslation();
+  const [vault, setVault] = useState<OpenVault | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [hasChanges, setHasChanges] = useState(false);
-  const [password, setPassword] = useState<string | null>(null);
 
   const loadVaultData = useCallback(
-    async (pwd: string) => {
+    async (password: string, signal: AbortSignal) => {
       try {
         setIsLoading(true);
-        const data = await VaultApiService.getVaultData(pwd);
-        setVaultData(data);
-        setHasChanges(false);
+        const data = await VaultApiService.getVaultData(password, signal);
+        if (signal.aborted) {
+          return false;
+        }
+
+        setVault({ password, data, hasChanges: false });
+        return true;
       } catch (err) {
-        toast.error(
-          t("vaultList.fetchError", {
-            error: err instanceof Error ? vaultErrorMessage(err, t) : String(err),
-          }),
-        );
+        if (!signal.aborted) {
+          toast.error(
+            i18n.t("vaultList.fetchError", {
+              error:
+                err instanceof Error ? vaultErrorMessage(err, i18n.t) : String(err),
+            }),
+          );
+        }
+
+        return false;
       } finally {
         setIsLoading(false);
       }
     },
-    [t],
+    [i18n],
   );
 
   const updateVaultData = useCallback(
     (updater: VaultData[] | ((prev: VaultData[]) => VaultData[])) => {
-      setVaultData((prev) =>
-        typeof updater === "function" ? updater(prev) : updater,
-      );
-      setHasChanges(true);
+      setVault((current) => {
+        if (current === null) {
+          return current;
+        }
+
+        const data = typeof updater === "function" ? updater(current.data) : updater;
+        return { ...current, data, hasChanges: true };
+      });
     },
     [],
   );
 
   const saveVaultData = useCallback(async () => {
-    if (!password) {
-      toast.error("No password set");
+    if (vault === null) {
       return;
     }
 
     try {
       setIsLoading(true);
-      await VaultApiService.saveVaultData(password, vaultData);
+      await VaultApiService.saveVaultData(vault.password, vault.data);
       toast.success(t("vaultList.saveSuccess"));
-      setHasChanges(false);
+      setVault((current) => {
+        if (current === vault) {
+          return { ...vault, hasChanges: false };
+        }
+
+        return current;
+      });
     } catch (err) {
       toast.error(
         t("vaultList.saveError", {
@@ -86,25 +107,19 @@ export const VaultProvider: React.FC<{ children: ReactNode }> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [password, vaultData, t]);
-
-  const importVaultData = useCallback((data: VaultData[]) => {
-    setVaultData(data);
-    setHasChanges(true);
-  }, []);
+  }, [vault, t]);
 
   return (
     <VaultContext.Provider
       value={{
-        vaultData,
+        vaultData: vault?.data ?? [],
         isLoading,
-        hasChanges,
-        password,
-        setPassword,
+        hasChanges: vault?.hasChanges ?? false,
+        password: vault?.password ?? null,
         loadVaultData,
         updateVaultData,
         saveVaultData,
-        importVaultData,
+        importVaultData: updateVaultData,
       }}
     >
       {children}

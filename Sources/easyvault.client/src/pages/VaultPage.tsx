@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import React, { useEffect, useState } from "react";
 import { Settings, VaultList } from "../components";
-import { Box, Paper, Tab, Tabs } from "@mui/material";
+import { Box, LinearProgress, Paper, Tab, Tabs } from "@mui/material";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useVault } from "../contexts/VaultContext";
 
@@ -9,19 +9,28 @@ const VaultPage: React.FC = () => {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const password = location.state?.password;
+  const requestedPassword: string | undefined = location.state?.password;
   const [selectedTab, setSelectedTab] = useState<number>(0);
-  const { setPassword, loadVaultData } = useVault();
+  const { password, loadVaultData } = useVault();
 
   useEffect(() => {
-    if (!password) {
-      navigate("/login");
+    if (!requestedPassword) {
+      navigate("/login", { replace: true });
       return;
     }
 
-    setPassword(password);
-    loadVaultData(password);
-  }, [password, navigate, setPassword, loadVaultData]);
+    const controller = new AbortController();
+    void loadVaultData(requestedPassword, controller.signal).then((opened) => {
+      if (!opened && !controller.signal.aborted) {
+        navigate("/login", { replace: true });
+      }
+    });
+    return () => controller.abort();
+  }, [requestedPassword, navigate, loadVaultData]);
+
+  if (!requestedPassword || password !== requestedPassword) {
+    return <LinearProgress sx={{ width: "100%" }} />;
+  }
 
   return (
     <Paper

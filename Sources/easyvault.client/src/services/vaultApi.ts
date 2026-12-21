@@ -10,9 +10,13 @@ export default class VaultApiService {
    * @returns Promise<VaultData[]> - The vault data array
    * * @throws Error if the request fails
    */
-  static async getVaultData(password: string): Promise<VaultData[]> {
+  static async getVaultData(
+    password: string,
+    signal: AbortSignal,
+  ): Promise<VaultData[]> {
     const response = await axios.get<VaultData[]>(
       `${API_BASE_URL}/vault/${encodeURIComponent(password)}`,
+      { signal },
     );
     if (response.status !== 200) {
       throw new Error(response.statusText);
