@@ -58,12 +58,6 @@ namespace EasyVault.Server.Services
                 return;
             }
 
-            if (result.PublishedCount == 0)
-            {
-                logger.LogWarning("Automatic unsealing found no entries reserved for this vault in the key registry.");
-                return;
-            }
-
             logger.LogInformation(
                 "Vault unsealed from {ConfigurationKey} with {SecretCount} secret entries.",
                 BootstrapSecretConfigurationKey,
