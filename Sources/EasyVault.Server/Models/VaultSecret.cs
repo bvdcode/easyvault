@@ -1,4 +1,6 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.Net;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace EasyVault.Server.Models
 {
@@ -18,5 +20,34 @@ namespace EasyVault.Server.Models
 
         [JsonPropertyName("allowedUserAgents")]
         public string[] AllowedUserAgents { get; set; } = [];
+
+        public bool Allows(string address, string userAgent)
+        {
+            return (AllowedAddresses.Length == 0 || AllowedAddresses.Any(rule => MatchesAddress(rule, address)))
+                && (AllowedUserAgents.Length == 0 || AllowedUserAgents.Any(rule => Matches(rule, userAgent)));
+        }
+
+        private static bool MatchesAddress(string rule, string address)
+        {
+            if (!rule.Contains('/'))
+            {
+                return Matches(rule, address);
+            }
+
+            return System.Net.IPNetwork.TryParse(rule, out System.Net.IPNetwork network)
+                && IPAddress.TryParse(address, out IPAddress? client)
+                && network.Contains(client);
+        }
+
+        private static bool Matches(string rule, string value)
+        {
+            if (!rule.Contains('*'))
+            {
+                return rule == value;
+            }
+
+            string pattern = "^" + Regex.Escape(rule).Replace("\\*", ".*") + "$";
+            return Regex.IsMatch(value, pattern);
+        }
     }
 }

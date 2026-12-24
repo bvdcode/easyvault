@@ -7,7 +7,6 @@ using EasyVault.Server.Database;
 using EasyVault.Server.Extensions;
 using EasyVault.Server.Services;
 using Microsoft.AspNetCore.RateLimiting;
-using System.Text.RegularExpressions;
 using System.ComponentModel.DataAnnotations;
 
 namespace EasyVault.Server.Controllers
@@ -77,6 +76,10 @@ namespace EasyVault.Server.Controllers
                 {
                     return BadRequest("Values cannot be null or empty.");
                 }
+                if (secret.AllowedAddresses.Any(rule => rule.Contains('/') && !System.Net.IPNetwork.TryParse(rule, out _)))
+                {
+                    return BadRequest("Invalid CIDR network in allowed addresses.");
+                }
             }
             if (secrets.DistinctBy(s => s.KeyId).Count() != secrets.Length)
             {
@@ -118,7 +121,7 @@ namespace EasyVault.Server.Controllers
                 return Unauthorized("Vault is sealed. Unseal it first.");
             }
             VaultSecret? result = _vault.GetSecrets(keyId);
-            if (result == null || !IsAllowed(result, ip, userAgent))
+            if (result is null || !result.Allows(ip, userAgent))
             {
                 _logger.LogWarning("Unauthorized access attempt from {remoteAddress} with user agent {userAgent}",
                     ip, userAgent);
@@ -149,28 +152,5 @@ namespace EasyVault.Server.Controllers
             statusCode: StatusCodes.Status409Conflict,
             type: "urn:easyvault:key-id-conflict",
             title: "A key ID belongs to another vault.");
-
-        private static bool IsAllowed(VaultSecret found, string remoteAddress, string userAgent)
-        {
-            bool allowedByIp = found.AllowedAddresses.Length == 0 ||
-                found.AllowedAddresses.Any(pattern =>
-                    pattern.Contains('*')
-                        ? IsWildcardMatch(pattern, remoteAddress)
-                        : pattern == remoteAddress);
-
-            bool allowedByUserAgent = found.AllowedUserAgents.Length == 0 ||
-                found.AllowedUserAgents.Any(pattern =>
-                    pattern.Contains('*')
-                        ? IsWildcardMatch(pattern, userAgent)
-                        : pattern == userAgent);
-
-            return allowedByIp && allowedByUserAgent;
-        }
-
-        private static bool IsWildcardMatch(string pattern, string input)
-        {
-            string regexPattern = "^" + Regex.Escape(pattern).Replace("\\*", ".*") + "$";
-            return Regex.IsMatch(input, regexPattern);
-        }
     }
 }

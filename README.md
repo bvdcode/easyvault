@@ -16,7 +16,7 @@ Lightweight, self‑contained Zero-Trust secrets service — a single Docker ima
 
 - Single image, built‑in UI (served from the same server at `/`).
 - AES‑256 (PBKDF2‑SHA256) at rest; only a SHA‑512 of the password is stored.
-- Per‑secret IP and User‑Agent allowlists (wildcards supported).
+- Per‑secret IP and User‑Agent allowlists support exact matches and `*` wildcards. IP rules also accept IPv4 and IPv6 CIDR networks.
 - SQLite by default; migrations apply automatically.
 - Health check at `/api/v1/health`.
 - Minimal .NET SDK (Dictionary or typed mapping).
@@ -129,7 +129,7 @@ Content-Type: application/json
     "keyId": "b7c1e6b6-4321-4c9c-1234-0bb2d6bf9b4a",
     "appName": "MyApp",
     "values": { "DB_PASSWORD": "supersecret", "API_TOKEN": "abcdef" },
-    "allowedAddresses": ["127.0.0.1", "10.0.*"],
+    "allowedAddresses": ["127.0.0.1", "10.0.*", "172.16.0.0/12", "2001:db8::/48"],
     "allowedUserAgents": ["PostmanRuntime", "MyService/*"]
   }
 ]
