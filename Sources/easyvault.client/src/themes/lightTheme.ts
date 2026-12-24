@@ -4,7 +4,8 @@ export const lightTheme = createTheme({
   palette: {
     mode: "light",
     primary: {
-      main: "#729200ff",
+      main: "#587000",
+      contrastText: "#ffffff",
     },
     secondary: {
       main: "#fe6c00",

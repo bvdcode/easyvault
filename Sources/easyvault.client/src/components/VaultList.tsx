@@ -6,13 +6,13 @@ import {
   InputAdornment,
   useMediaQuery,
 } from "@mui/material";
-import { t } from "i18next";
+import { useTranslation } from "react-i18next";
 import { VaultData } from "../types";
 import { toast } from "react-toastify";
 import { VaultEntryEditForm } from ".";
 import { confirm } from "material-ui-confirm";
-import { useMemo, useRef, useState } from "react";
-import { VaultEntryEditFormRef } from "./VaultEntryEditForm";
+import { useMemo, useState } from "react";
+import { newApplication } from "../utils/vaultEditor";
 import { Clear, Delete, Edit, Search } from "@mui/icons-material";
 import { DataGrid, GridColDef, GridActionsCellItem } from "@mui/x-data-grid";
 import { useVault } from "../contexts/VaultContext";
@@ -21,7 +21,8 @@ import { filterVaultData } from "../utils/filterVaultData";
 import VaultGridFooter from "./VaultGridFooter";
 
 const VaultList: React.FC = () => {
-  const editFormRef = useRef<VaultEntryEditFormRef>(null);
+  const { t } = useTranslation();
+  const [editor, setEditor] = useState<VaultData | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const theme = useTheme();
   const isCompactLayout = useMediaQuery(theme.breakpoints.down("sm"));
@@ -36,7 +37,7 @@ const VaultList: React.FC = () => {
       field: "appName",
       headerName: t("vaultList.columns.appName"),
       flex: 1,
-      minWidth: 200,
+      minWidth: 100,
     },
     {
       field: "secretsCount",
@@ -49,13 +50,13 @@ const VaultList: React.FC = () => {
       field: "actions",
       type: "actions",
       headerName: t("vaultList.columns.actions"),
-      width: 120,
+      width: 100,
       getActions: (params) => [
         <GridActionsCellItem
           key="edit"
           icon={<Edit />}
           label={t("vaultList.editEntry")}
-          onClick={() => handleEdit(params.row)}
+          onClick={() => setEditor(params.row)}
           color="primary"
         />,
         <GridActionsCellItem
@@ -68,110 +69,17 @@ const VaultList: React.FC = () => {
     },
   ];
 
-  const getRandomString = (length: number): string => {
-    const characters =
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    let result = "";
-    for (let i = 0; i < length; i++) {
-      result += characters.charAt(
-        Math.floor(Math.random() * characters.length),
-      );
-    }
-    return result;
-  };
-
-  const handleAddNewEntry = () => {
-    updateVaultData((prevData: VaultData[]) => [
-      ...prevData,
-      {
-        keyId: crypto.randomUUID(),
-        appName: t("vaultList.newEntryAppName", {
-          number: prevData.length + 1,
-        }),
-        allowedAddresses: ["172.*.*.*", "*", "This sample allows all IPs"],
-        allowedUserAgents: ["curl/*", "*", "This sample allows all UAs"],
-        values: {
-          POSTGRES_PASSWORD: getRandomString(8),
-          "Jwt:Key": getRandomString(32),
-          SampleApiKey: getRandomString(16),
-        },
-      },
-    ]);
-  };
-
-  const handleEdit = (item: VaultData) => {
-    const itemJson = JSON.stringify(item).replace(`"apiKey":"",`, "");
-    const itemCopy = JSON.parse(itemJson) as VaultData;
-
-    confirm({
-      title: t("vaultList.confirmEditTitle"),
-      content: <VaultEntryEditForm ref={editFormRef} item={itemCopy} />,
-      cancellationText: t("common.cancel"),
-      confirmationText: t("common.confirm"),
-      dialogProps: {
-        maxWidth: "lg",
-        fullWidth: true,
-        fullScreen: isCompactLayout,
-      },
-    }).then((result) => {
-      if (result.confirmed && editFormRef.current) {
-        const updatedData = editFormRef.current.getFormData();
-        let isDuplicateName = vaultData.some(
-          (existingItem) =>
-            existingItem.keyId !== updatedData.keyId &&
-            existingItem.appName.toLowerCase() ===
-              updatedData.appName.toLowerCase(),
-        );
-
-        if (isDuplicateName) {
-          let counter = 2;
-          const originalName = updatedData.appName;
-
-          while (isDuplicateName) {
-            updatedData.appName = `${originalName} (${counter})`;
-
-            isDuplicateName = vaultData.some(
-              (existingItem) =>
-                existingItem.keyId !== updatedData.keyId &&
-                existingItem.appName.toLowerCase() ===
-                  updatedData.appName.toLowerCase(),
-            );
-
-            counter++;
-          }
-
-          toast.info(
-            t("vaultList.nameAdjusted", { newName: updatedData.appName }),
-          );
-        }
-
-        const sortedValues: Record<string, string> = {};
-        Object.keys(updatedData.values)
-          .sort((a, b) => a.localeCompare(b))
-          .forEach((key) => {
-            sortedValues[key] = updatedData.values[key];
-          });
-
-        const finalData = {
-          ...updatedData,
-          values: sortedValues,
-        };
-
-        updateVaultData((prevData: VaultData[]) =>
-          prevData.map((existingItem: VaultData) =>
-            existingItem.keyId === finalData.keyId ? finalData : existingItem,
-          ),
-        );
-
-        const updatedJson = JSON.stringify(updatedData);
-        const isReallyChanged = itemJson !== updatedJson;
-        if (isReallyChanged) {
-          toast.warning(t("vaultList.editSuccess"));
-        } else {
-          toast.info(t("vaultList.noChanges"));
-        }
+  const applyEntry = (entry: VaultData) => {
+    updateVaultData((apps) => {
+      if (apps.some((app) => app.keyId === entry.keyId)) {
+        return apps.map((app) => app.keyId === entry.keyId ? entry : app);
       }
+      return [entry, ...apps];
     });
+    if (!filterVaultData([entry], searchQuery).length) {
+      setSearchQuery("");
+    }
+    toast.info(t("vaultList.editSuccess"));
   };
 
   const handleDelete = (item: VaultData) => {
@@ -197,7 +105,7 @@ const VaultList: React.FC = () => {
     <Box
       sx={{
         width: "100%",
-        maxWidth: 800,
+        maxWidth: 1120,
         mx: "auto",
         p: 1,
         display: "flex",
@@ -207,7 +115,15 @@ const VaultList: React.FC = () => {
         overflow: "hidden",
       }}
     >
-      {isLoading && <LinearProgress sx={{ width: "100%", mb: 2 }} />}{" "}
+      {editor && (
+        <VaultEntryEditForm
+          item={editor}
+          apps={vaultData}
+          onApply={applyEntry}
+          onClose={() => setEditor(null)}
+        />
+      )}
+      {isLoading && <LinearProgress sx={{ width: "100%", mb: 2 }} />}
       {!isLoading && (
         <Box
           sx={{
@@ -226,7 +142,8 @@ const VaultList: React.FC = () => {
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               label={t("vaultList.searchLabel")}
-              placeholder={t("vaultList.searchPlaceholder")}
+              placeholder={isCompactLayout ? undefined : t("vaultList.searchPlaceholder")}
+              sx={{ "& input::placeholder": { color: "text.secondary", opacity: 1 } }}
               slotProps={{
                 input: {
                   startAdornment: (
@@ -258,6 +175,9 @@ const VaultList: React.FC = () => {
               secretsCount: !isCompactLayout,
             }}
             localeText={{
+              paginationDisplayedRows: ({ from, to, count }) =>
+                t("vaultEdit.range", { from, to, count }),
+              paginationItemAriaLabel: (action) => t(`vaultEdit.pages.${action}`),
               noRowsLabel:
                 vaultData.length === 0
                   ? t("vaultList.emptyMessage")
@@ -270,7 +190,7 @@ const VaultList: React.FC = () => {
               footer: {
                 hasChanges,
                 hasEntries: vaultData.length > 0,
-                onAdd: handleAddNewEntry,
+                onAdd: () => setEditor(newApplication()),
                 onSave: saveVaultData,
               },
             }}
