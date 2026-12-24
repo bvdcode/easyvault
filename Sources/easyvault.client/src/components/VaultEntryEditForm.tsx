@@ -116,9 +116,11 @@ const VaultEntryEditForm = ({ item, apps, onApply, onClose }: VaultEntryEditForm
             backgroundColor: alpha(theme.palette.background.paper, 1),
             backgroundImage: "none",
             "& input::placeholder": { color: "text.secondary", opacity: 1 },
-            "& .MuiOutlinedInput-notchedOutline": {
-              borderColor: alpha(theme.palette.text.primary, 0.55),
-            },
+            ...theme.applyStyles("light", {
+              "& .MuiOutlinedInput-notchedOutline": {
+                borderColor: alpha(theme.palette.text.primary, 0.55),
+              },
+            }),
           }),
         },
       }}
@@ -192,7 +194,12 @@ const VaultEntryEditForm = ({ item, apps, onApply, onClose }: VaultEntryEditForm
           <Tab label={t("vaultEdit.access")} />
         </Tabs>
       </Box>
-      <Box sx={{ flex: 1, minHeight: 0, bgcolor: "action.hover" }}>
+      <Box
+        sx={[
+          { flex: 1, minHeight: 0, bgcolor: "background.default" },
+          (theme) => theme.applyStyles("light", { bgcolor: "action.hover" }),
+        ]}
+      >
         <Box
           sx={{
             display: "flex",
