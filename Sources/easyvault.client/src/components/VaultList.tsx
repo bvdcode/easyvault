@@ -32,6 +32,10 @@ const VaultList: React.FC = () => {
     () => filterVaultData(vaultData, searchQuery),
     [searchQuery, vaultData],
   );
+  const openEditor = (entry: VaultData) => {
+    toast.dismiss();
+    setEditor(entry);
+  };
   const columns: GridColDef<VaultData>[] = [
     {
       field: "appName",
@@ -56,7 +60,7 @@ const VaultList: React.FC = () => {
           key="edit"
           icon={<Edit />}
           label={t("vaultList.editEntry")}
-          onClick={() => setEditor(params.row)}
+          onClick={() => openEditor(params.row)}
           color="primary"
         />,
         <GridActionsCellItem
@@ -86,7 +90,6 @@ const VaultList: React.FC = () => {
     if (!filterVaultData([entry], searchQuery).length) {
       setSearchQuery("");
     }
-    toast.info(t("vaultList.editSuccess"));
   };
 
   const handleDelete = (item: VaultData) => {
@@ -197,7 +200,7 @@ const VaultList: React.FC = () => {
               footer: {
                 hasChanges,
                 hasEntries: vaultData.length > 0,
-                onAdd: () => setEditor(newApplication()),
+                onAdd: () => openEditor(newApplication()),
                 onSave: saveVaultData,
               },
             }}

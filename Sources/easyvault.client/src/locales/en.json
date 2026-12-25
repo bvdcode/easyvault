@@ -58,7 +58,6 @@
     "saveEntries": "Save",
     "confirmEditTitle": "Edit secret entry",
     "noChanges": "Change some rows to save the values",
-    "editSuccess": "The values were updated - don't forget to save them",
     "duplicateNameError": "Application name must be unique",
     "nameAdjusted": "The application name has been automatically adjusted to '{{newName}}' to ensure uniqueness."
   },
@@ -82,6 +81,7 @@
     "secretValuesLabel": "Secrets",
     "keyPlaceholder": "Key",
     "valuePlaceholder": "Value",
+    "generate": "Generate secret ({{length}} characters)",
     "apply": "Apply",
     "show": "Show",
     "hide": "Hide",

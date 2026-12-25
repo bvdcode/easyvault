@@ -1,7 +1,6 @@
 import { Add, Clear, DeleteOutlined, KeyOutlined, Search } from "@mui/icons-material";
 import {
   Box,
-  Button,
   Chip,
   Divider,
   IconButton,
@@ -128,28 +127,22 @@ const SecretValuesEditor = ({
           }}
           sx={{ flex: { xs: "1 0 100%", sm: "0 1 36%" } }}
         />
-        <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flex: 1, minWidth: 0 }}>
           <SecretField
             key={keys.length}
+            allowGenerate
             label={t("vaultEdit.valuePlaceholder")}
             placeholder={t("vaultEdit.valuePlaceholder")}
             value={newValue}
             onChange={onValueChange}
             onEnter={add}
           />
+          <Tooltip title={canAdd ? t("common.add") : ""}>
+            <IconButton color="primary" aria-label={t("common.add")} onClick={add} disabled={!canAdd}>
+              <Add fontSize="small" />
+            </IconButton>
+          </Tooltip>
         </Box>
-        <Button
-          variant="outlined"
-          aria-label={t("common.add")}
-          onClick={add}
-          disabled={!canAdd}
-          sx={{ minWidth: 40, height: 40, gap: 0.5, px: { xs: 1, sm: 1.5 }, textTransform: "none" }}
-        >
-          <Add fontSize="small" />
-          <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
-            {t("common.add")}
-          </Box>
-        </Button>
       </Box>
       <Divider />
       <Box
