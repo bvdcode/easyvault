@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace EasyVault.Server.Requests
 {
     public class VaultOperations(AppDbContext database, IVault cache) :
-        IRequestHandler<OpenVault, OpenVaultResult>, IRequestHandler<SaveVault, VaultOperationStatus>,
+        IRequestHandler<OpenVault, OpenVaultResult>, IRequestHandler<SaveVault, SaveVaultResult>,
         IRequestHandler<RegisterVaultHistory, bool>
     {
         // Publish committed snapshots to this process in the same order as their database transactions.
@@ -22,14 +22,10 @@ namespace EasyVault.Server.Requests
             await PublicationGate.WaitAsync(token);
             try
             {
-                Vault? latest = await database.Vaults.AsNoTracking()
-                    .Where(v => v.SecretKeyHashSha512 == owner)
-                    .OrderByDescending(v => v.CreatedAt)
-                    .ThenByDescending(v => v.Id)
-                    .FirstOrDefaultAsync(token);
+                Vault? latest = await Snapshots(owner).FirstOrDefaultAsync(token);
                 if (latest is null)
                 {
-                    return new(VaultOperationStatus.Success, [], 0);
+                    return new(VaultOperationStatus.Success, [], 0, Guid.Empty);
                 }
 
                 VaultKeyRegistry registry = new(database);
@@ -41,7 +37,7 @@ namespace EasyVault.Server.Requests
                 VaultSecret[] secrets = latest.DecryptSecrets(key).ToArray();
                 VaultSecret[] ownedSecrets = await registry.GetOwnedSecretsAsync(owner, secrets, token);
                 cache.Unseal(owner, ownedSecrets);
-                return new(VaultOperationStatus.Success, ownedSecrets, ownedSecrets.Length);
+                return new(VaultOperationStatus.Success, ownedSecrets, ownedSecrets.Length, latest.Id);
             }
             finally
             {
@@ -49,19 +45,25 @@ namespace EasyVault.Server.Requests
             }
         }
 
-        public async Task<VaultOperationStatus> Handle(SaveVault request, CancellationToken token)
+        public async Task<SaveVaultResult> Handle(SaveVault request, CancellationToken token)
         {
             string owner = request.Key.Sha512();
             await PublicationGate.WaitAsync(token);
             try
             {
                 await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(token);
+                Guid version = await Snapshots(owner).Select(v => v.Id).FirstOrDefaultAsync(token);
+                if (version != request.ExpectedVersion)
+                {
+                    return new(VaultOperationStatus.VersionConflict);
+                }
+
                 VaultKeyRegistry registry = new(database);
                 await registry.RegisterHistoryAsync([request.Key], token);
                 VaultOperationStatus status = await registry.ReserveAsync(owner, request.Secrets.Select(s => s.KeyId), token);
                 if (status != VaultOperationStatus.Success)
                 {
-                    return status;
+                    return new(status);
                 }
 
                 Vault snapshot = new()
@@ -75,7 +77,7 @@ namespace EasyVault.Server.Requests
                 await database.SaveChangesAsync(token);
                 await transaction.CommitAsync(token);
                 cache.Unseal(owner, request.Secrets);
-                return VaultOperationStatus.Success;
+                return new(VaultOperationStatus.Success, snapshot.Id);
             }
             finally
             {
@@ -95,6 +97,11 @@ namespace EasyVault.Server.Requests
                 PublicationGate.Release();
             }
         }
+
+        private IQueryable<Vault> Snapshots(string owner) => database.Vaults.AsNoTracking()
+            .Where(v => v.SecretKeyHashSha512 == owner)
+            .OrderByDescending(v => v.CreatedAt)
+            .ThenByDescending(v => v.Id);
 
         private async Task<bool> RegisterHistoryAsync(VaultKeyRegistry registry, string[] keys, CancellationToken token)
         {

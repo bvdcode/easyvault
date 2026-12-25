@@ -8,13 +8,15 @@ import React, {
 import { vaultErrorMessage } from "../utils/vaultErrorMessage";
 import { VaultData } from "../types";
 import { VaultApiService } from "../services";
+import type { VaultSnapshot } from "../services/vaultApi";
+import { confirmVaultReload } from "../components/confirmVaultReload";
 import { toast } from "react-toastify";
 import { useTranslation } from "react-i18next";
 
 interface OpenVault {
   password: string;
   data: VaultData[];
-  hasChanges: boolean;
+  base: VaultSnapshot;
 }
 
 interface VaultContextType {
@@ -43,12 +45,12 @@ export const VaultProvider: React.FC<{ children: ReactNode }> = ({
     async (password: string, signal: AbortSignal) => {
       try {
         setIsLoading(true);
-        const data = await VaultApiService.getVaultData(password, signal);
+        const base = await VaultApiService.getVaultData(password, signal);
         if (signal.aborted) {
           return false;
         }
 
-        setVault({ password, data, hasChanges: false });
+        setVault({ password, base, data: base.data });
         return true;
       } catch (err) {
         if (!signal.aborted) {
@@ -76,28 +78,37 @@ export const VaultProvider: React.FC<{ children: ReactNode }> = ({
         }
 
         const data = typeof updater === "function" ? updater(current.data) : updater;
-        return { ...current, data, hasChanges: true };
+        return { ...current, data };
       });
     },
     [],
   );
 
   const saveVaultData = useCallback(async () => {
-    if (vault === null) {
+    if (!vault || vault.data === vault.base.data) {
       return;
     }
 
+    const { password, data, base } = vault;
     try {
       setIsLoading(true);
-      await VaultApiService.saveVaultData(vault.password, vault.data);
-      toast.success(t("vaultList.saveSuccess"));
-      setVault((current) => {
-        if (current === vault) {
-          return { ...vault, hasChanges: false };
+      let snapshot = await VaultApiService.saveVaultData(password, data, base.version);
+      if (snapshot) {
+        toast.success(t("vaultList.saveSuccess"));
+      } else {
+        try {
+          snapshot = await VaultApiService.getVaultData(password);
+        } catch {
+          toast.error(t("vaultConflict.unavailable"));
+          return;
         }
-
-        return current;
-      });
+        setIsLoading(false);
+        if (!(await confirmVaultReload(base.data, snapshot.data, t))) {
+          return;
+        }
+      }
+      const next = { password, base: snapshot, data: snapshot.data };
+      setVault((current) => current === vault ? next : current);
     } catch (err) {
       toast.error(
         t("vaultList.saveError", {
@@ -114,7 +125,7 @@ export const VaultProvider: React.FC<{ children: ReactNode }> = ({
       value={{
         vaultData: vault?.data ?? [],
         isLoading,
-        hasChanges: vault?.hasChanges ?? false,
+        hasChanges: vault?.data !== vault?.base.data,
         password: vault?.password ?? null,
         loadVaultData,
         updateVaultData,

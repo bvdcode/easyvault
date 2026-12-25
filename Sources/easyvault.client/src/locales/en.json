@@ -32,6 +32,7 @@
     }
   },
   "vaultList": {
+    "missingVersion": "Could not verify the vault version.",
     "keyIdConflict": "A key ID belongs to another vault.",
     "keyRegistrationPending": "Open each existing vault once with its master key before adding new key IDs.",
     "fetchError": "Can't receive data from server - {{error}}",
@@ -60,6 +61,22 @@
     "noChanges": "Change some rows to save the values",
     "duplicateNameError": "Application name must be unique",
     "nameAdjusted": "The application name has been automatically adjusted to '{{newName}}' to ensure uniqueness."
+  },
+  "vaultConflict": {
+    "title": "Changes not saved",
+    "description": "The vault changed in another window or on another device. Your edits are still in this tab.",
+    "unavailable": "The vault changed. Your edits are still in this tab and were not saved. Could not load the changes.",
+    "appAdded": "Application added",
+    "appRemoved": "Application removed",
+    "renamed": "Previously named",
+    "keysAdded": "Keys added",
+    "keysChanged": "Values changed",
+    "keysRemoved": "Keys removed",
+    "addressesChanged": "Allowed IP addresses changed",
+    "agentsChanged": "Allowed user agents changed",
+    "identical": "The version changed, but the contents match the original.",
+    "keep": "Keep draft",
+    "discard": "Discard edits and reload"
   },
   "common": {
     "cancel": "Cancel",

@@ -4,6 +4,7 @@ namespace EasyVault.Server.Requests
     {
         Success,
         KeyIdConflict,
-        RegistrationPending
+        RegistrationPending,
+        VersionConflict
     }
 }

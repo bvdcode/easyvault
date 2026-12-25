@@ -118,10 +118,16 @@ view or edit the vault.
 
 ## API (brief)
 
-1. Create/update vault (encrypt and save) — the UI does this for you:
+1. Open the vault with `GET /api/v1/vault/{password}`. This returns the latest
+   entries and unseals the in-memory cache. Keep the response `ETag` together
+   with those entries, even when opening an empty vault.
+
+2. Create or update the vault using the exact `ETag` (including quotes) in
+   `If-Match`. The UI handles this automatically.
 
 ```
 POST /api/v1/vault/{password}
+If-Match: "<version from ETag>"
 Content-Type: application/json
 
 [
@@ -135,7 +141,12 @@ Content-Type: application/json
 ]
 ```
 
-2. Get secrets by `keyId` (allowed by IP/UA; vault must be unsealed, the UI handles unseal):
+   A successful save returns a new `ETag` for the next edit. A missing
+   `If-Match` returns HTTP 428. A stale version returns HTTP 412 and leaves
+   the vault unchanged. Fetch the current entries and reconcile your edits
+   before saving again. These rules apply to both v1 and v2.
+
+3. Get secrets by `keyId` (allowed by IP/UA; vault must be unsealed, the UI handles unseal):
 
 ```
 GET /api/v1/vault/secrets/{keyId}?format=json|plain
@@ -143,8 +154,6 @@ GET /api/v1/vault/secrets/{keyId}?format=json|plain
 
 - `format=json` — returns `{ "KEY": "VALUE" }`.
 - `format=plain` — returns strings like `KEY=VALUE`.
-
-Also available: `GET /api/v1/vault/{password}` — decrypts the latest vault for this password and unseals in‑memory cache.
 
 A key ID is reserved for the master key that created it, including after removal
 from the vault. A save containing an ID owned by another vault returns HTTP

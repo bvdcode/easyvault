@@ -61,6 +61,52 @@ namespace EasyVault.Tests
         }
 
         [Test]
+        public async Task StaleSaveDoesNotChangeSnapshotCacheOrReservations()
+        {
+            VaultSecret original = Entry();
+            SaveVaultResult first = await SaveAtVersion("owner", Guid.Empty, original);
+            OpenVaultResult opened = await Open("owner");
+            Assert.That(opened.Version, Is.EqualTo(first.Version).And.Not.EqualTo(Guid.Empty));
+
+            VaultSecret updated = Entry(original.KeyId, "updated");
+            SaveVaultResult saved = await SaveAtVersion("owner", opened.Version, updated);
+            Assert.That(saved.Status, Is.EqualTo(VaultOperationStatus.Success));
+            Assert.That(saved.Version, Is.Not.EqualTo(opened.Version));
+
+            VaultSecret newEntry = Entry();
+            SaveVaultResult rejected = await SaveAtVersion("owner", opened.Version, original, newEntry);
+            Assert.That(rejected.Status, Is.EqualTo(VaultOperationStatus.VersionConflict));
+            Assert.That(_cache.GetSecrets(original.KeyId)!.AppName, Is.EqualTo(updated.AppName));
+            Assert.That(_cache.GetSecrets(newEntry.KeyId), Is.Null);
+            OpenVaultResult latest = await Open("owner");
+            Assert.That(latest.Version, Is.EqualTo(saved.Version));
+            Assert.That(latest.Secrets.Single().AppName, Is.EqualTo(updated.AppName));
+            Assert.That(await Save("other", newEntry), Is.EqualTo(VaultOperationStatus.Success));
+            Assert.That((await SaveAtVersion("owner", saved.Version, original)).Status, Is.EqualTo(VaultOperationStatus.Success));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task ConcurrentSavesFromOneVersionOnlyCommitOnce(bool empty)
+        {
+            if (!empty)
+            {
+                await Save("owner", Entry());
+            }
+            Guid version = (await Open("owner")).Version;
+            Task<SaveVaultResult>[] saves = Enumerable.Range(0, 2)
+                .Select(i => Task.Run(() => SaveAtVersion("owner", version, Entry(name: i.ToString())))).ToArray();
+            SaveVaultResult[] results = await Task.WhenAll(saves);
+            SaveVaultResult winner = results.Single(r => r.Status == VaultOperationStatus.Success);
+            Assert.That(results.Count(r => r.Status == VaultOperationStatus.VersionConflict), Is.EqualTo(1));
+            OpenVaultResult latest = await Open("owner");
+            Assert.That(latest.Version, Is.EqualTo(winner.Version));
+            Assert.That(latest.Secrets.Single().AppName, Is.EqualTo(Array.IndexOf(results, winner).ToString()));
+            await using AppDbContext database = new(_options);
+            Assert.That(await database.Vaults.CountAsync(), Is.EqualTo(empty ? 1 : 2));
+        }
+
+        [Test]
         public async Task ConcurrentFirstClaimsHaveOnlyOneOwner()
         {
             Guid id = Guid.NewGuid();
@@ -128,10 +174,14 @@ namespace EasyVault.Tests
             return await new VaultOperations(database, _cache).Handle(new OpenVault(key), CancellationToken.None);
         }
 
-        private async Task<VaultOperationStatus> Save(string key, params VaultSecret[] secrets)
+        private async Task<VaultOperationStatus> Save(string key, params VaultSecret[] secrets) =>
+            (await SaveAtVersion(key, (await Open(key)).Version, secrets)).Status;
+
+        private async Task<SaveVaultResult> SaveAtVersion(string key, Guid version, params VaultSecret[] secrets)
         {
             await using AppDbContext database = new(_options);
-            return await new VaultOperations(database, _cache).Handle(new SaveVault(key, secrets, "localhost", "test"), CancellationToken.None);
+            SaveVault save = new(key, secrets, "localhost", "test", version);
+            return await new VaultOperations(database, _cache).Handle(save, CancellationToken.None);
         }
     }
 }

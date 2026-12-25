@@ -16,6 +16,7 @@ namespace EasyVault.Server.Controllers
     {
         [HttpGet("/api/v1/vault/{key}")]
         [HttpGet("/api/v2/vault/{key}")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [EnableRateLimiting(VaultRateLimiting.ManagementPolicy)]
         public async Task<IActionResult> GetVaultAsync([FromRoute][Required] string key, CancellationToken token)
         {
@@ -33,13 +34,14 @@ namespace EasyVault.Server.Controllers
             OpenVaultResult result = await sender.Send(new OpenVault(key), token);
             return result.Status switch
             {
-                VaultOperationStatus.Success => Ok(result.Secrets),
+                VaultOperationStatus.Success => VersionedOk(result.Version, result.Secrets),
                 _ => throw new InvalidOperationException($"Unexpected vault status: {result.Status}.")
             };
         }
 
         [HttpPost("/api/v1/vault/{key}")]
         [HttpPost("/api/v2/vault/{key}")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [EnableRateLimiting(VaultRateLimiting.ManagementPolicy)]
         public async Task<IActionResult> UpdateVaultAsync([FromRoute][Required] string key, [FromBody] VaultSecret[] secrets, CancellationToken token)
         {
@@ -86,16 +88,32 @@ namespace EasyVault.Server.Controllers
                 return BadRequest("Key IDs must be unique within a vault.");
             }
 
-            VaultOperationStatus status = await sender.Send(new SaveVault(key, secrets, ip, userAgent), token);
-            return status switch
+            string ifMatch = Request.Headers.IfMatch.ToString();
+            if (string.IsNullOrEmpty(ifMatch))
             {
-                VaultOperationStatus.Success => Ok("Vault updated successfully."),
+                return Problem(statusCode: StatusCodes.Status428PreconditionRequired,
+                    type: "urn:easyvault:version-required",
+                    title: "Open the vault and send its ETag in If-Match before saving.");
+            }
+            if (!Guid.TryParseExact(ifMatch.Trim('"'), "D", out Guid version) || ifMatch != ETag(version))
+            {
+                return BadRequest("If-Match must contain a single vault ETag.");
+            }
+
+            SaveVaultResult result = await sender.Send(new SaveVault(key, secrets, ip, userAgent, version), token);
+            return result.Status switch
+            {
+                VaultOperationStatus.Success => VersionedOk(result.Version, "Vault updated successfully."),
+                VaultOperationStatus.VersionConflict => Problem(
+                    statusCode: StatusCodes.Status412PreconditionFailed,
+                    type: "urn:easyvault:version-conflict",
+                    title: "The vault has changed since it was opened. Changes were not saved."),
                 VaultOperationStatus.KeyIdConflict => KeyIdConflict(),
                 VaultOperationStatus.RegistrationPending => Problem(
                     statusCode: StatusCodes.Status503ServiceUnavailable,
                     type: "urn:easyvault:key-registration-pending",
                     title: "Complete the vault history registration before adding new key IDs."),
-                _ => throw new InvalidOperationException($"Unexpected vault status: {status}.")
+                _ => throw new InvalidOperationException($"Unexpected vault status: {result.Status}.")
             };
         }
 
@@ -146,6 +164,15 @@ namespace EasyVault.Server.Controllers
             {
                 return BadRequest("Invalid format specified. Use 'json' or 'plain'.");
             }
+        }
+
+        private static string ETag(Guid version) => $"\"{version:D}\"";
+
+        private OkObjectResult VersionedOk(Guid version, object data)
+        {
+            Response.Headers.ETag = ETag(version);
+            Response.Headers.AccessControlExposeHeaders = "ETag";
+            return Ok(data);
         }
 
         private ObjectResult KeyIdConflict() => Problem(
