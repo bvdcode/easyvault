@@ -1,36 +1,40 @@
 import { alpha, createTheme } from "@mui/material";
+import { blueGrey, grey } from "@mui/material/colors";
 
-const outline = "#868d94";
+const background = "#1a1a1a";
+const outline = grey[600];
+const focusOpacity = 0.08;
 
 export const darkTheme = createTheme({
   palette: {
     mode: "dark",
     primary: {
-      main: "#b4ce94",
-      dark: "#9fba7d",
-      contrastText: "#293327",
+      main: blueGrey[300],
+      dark: blueGrey[400],
+      contrastText: background,
     },
     secondary: {
-      main: "#fe6c00",
+      main: grey[500],
     },
     error: {
       main: "#ffa6a1",
     },
     info: {
-      main: "#93c6ed",
+      main: blueGrey[300],
     },
     background: {
-      default: "#30353c",
-      paper: "#3a4047",
+      default: background,
+      paper: grey[900],
     },
     text: {
-      primary: "#cdd4db",
-      secondary: "#b7c0cc",
+      primary: grey[500],
+      secondary: "#959595",
     },
     action: {
-      active: "#b1bcc8",
+      active: "#949494",
       hover: alpha(outline, 0.08),
-      focus: alpha(outline, 0.12),
+      focus: alpha(outline, focusOpacity),
+      focusOpacity,
       selected: alpha(outline, 0.16),
     },
   },
@@ -62,11 +66,8 @@ export const darkTheme = createTheme({
         input:-webkit-autofill:hover,
         input:-webkit-autofill:focus,
         input:-webkit-autofill:active {
-          -webkit-box-shadow: 0 0 0 30px rgba(64, 64, 64, 0.9) inset !important;
-        }
-
-        .storageItemText {
-          background-color: rgba(75, 75, 75, 0.73);
+          -webkit-box-shadow: 0 0 0 30px ${grey[900]} inset !important;
+          -webkit-text-fill-color: ${grey[500]};
         }
       `,
     },

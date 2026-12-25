@@ -61,7 +61,14 @@ const VaultList: React.FC = () => {
         />,
         <GridActionsCellItem
           key="delete"
-          icon={<Delete color="error" />}
+          icon={
+            <Delete
+              color="error"
+              sx={theme.applyStyles("dark", {
+                "button:not(:hover, :focus-visible) &": { color: "action.active" },
+              })}
+            />
+          }
           label={t("vaultList.deleteEntry")}
           onClick={() => handleDelete(params.row)}
         />,
