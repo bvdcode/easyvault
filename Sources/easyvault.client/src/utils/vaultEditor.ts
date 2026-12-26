@@ -11,6 +11,74 @@ export function newApplication(): VaultData {
   };
 }
 
+export interface PendingSecret {
+  key: string;
+  value: string;
+  hasInput: boolean;
+  duplicate: boolean;
+  canAdd: boolean;
+}
+
+export interface VaultEntryDraft {
+  appName: string;
+  values: Record<string, string>;
+  allowedAddresses: string[];
+  allowedUserAgents: string[];
+}
+
+export function getPendingSecret(
+  rawKey: string,
+  rawValue: string,
+  values: Record<string, string>,
+): PendingSecret {
+  const key = rawKey.trim();
+  const value = rawValue.trim();
+  const duplicate = Object.prototype.hasOwnProperty.call(values, key);
+
+  return {
+    key,
+    value,
+    hasInput: Boolean(rawKey || rawValue),
+    duplicate,
+    canAdd: Boolean(key && value) && !duplicate,
+  };
+}
+
+export function canApplyVaultEntry(
+  draft: VaultEntryDraft,
+  pending: PendingSecret,
+  hasPendingRule: boolean,
+): boolean {
+  return Boolean(draft.appName.trim())
+    && !hasPendingRule
+    && (pending.hasInput ? pending.canAdd : Object.keys(draft.values).length > 0);
+}
+
+export function buildVaultEntry(
+  item: VaultData,
+  draft: VaultEntryDraft,
+  others: VaultData[],
+  pending: PendingSecret,
+): VaultData {
+  const values = Object.entries(draft.values).map(([key, secret]) => [
+    key,
+    item.values[key] === secret ? secret : secret.trim(),
+  ]);
+
+  if (pending.canAdd) {
+    values.push([pending.key, pending.value]);
+  }
+
+  values.sort(([left], [right]) => left.localeCompare(right));
+  return {
+    ...item,
+    appName: uniqueName(draft.appName.trim(), others),
+    values: Object.fromEntries(values),
+    allowedAddresses: draft.allowedAddresses,
+    allowedUserAgents: draft.allowedUserAgents,
+  };
+}
+
 export function uniqueName(name: string, others: VaultData[]) {
   const taken = new Set(others.map((app) => app.appName.toLowerCase()));
   let candidate = name;

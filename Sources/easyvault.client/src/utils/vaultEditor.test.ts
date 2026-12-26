@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { newApplication, ruleSuggestions, uniqueName, validAddress } from "./vaultEditor";
+import {
+  buildVaultEntry,
+  canApplyVaultEntry,
+  getPendingSecret,
+  newApplication,
+  ruleSuggestions,
+  uniqueName,
+  validAddress,
+} from "./vaultEditor";
 
 describe("Application editor", () => {
   it("starts each application with empty access lists and no sample secrets", () => {
@@ -16,6 +24,69 @@ describe("Application editor", () => {
   it("preserves the unique naming convention when adding an application", () => {
     const others = ["Mail", "Mail (2)"].map((appName) => ({ ...newApplication(), appName }));
     expect(uniqueName("mail", others)).toBe("mail (3)");
+  });
+
+  it("normalizes a pending secret once and rejects empty or duplicate keys", () => {
+    const values = { TOKEN: "old" };
+
+    expect(getPendingSecret(" TOKEN ", " value ", values)).toEqual({
+      key: "TOKEN",
+      value: "value",
+      hasInput: true,
+      duplicate: true,
+      canAdd: false,
+    });
+    expect(getPendingSecret(" NEW ", " value ", values)).toEqual({
+      key: "NEW",
+      value: "value",
+      hasInput: true,
+      duplicate: false,
+      canAdd: true,
+    });
+    expect(getPendingSecret(" ", " ", values).canAdd).toBe(false);
+  });
+
+  it("builds a sorted entry while preserving unchanged secret text", () => {
+    const item = {
+      ...newApplication(),
+      appName: "Catalog",
+      values: { OLD: "  keep surrounding text  ", CHANGED: "old" },
+    };
+    const draft = {
+      appName: " Catalog ",
+      values: { CHANGED: " new ", OLD: "  keep surrounding text  " },
+      allowedAddresses: ["10.0.0.0/8"],
+      allowedUserAgents: [],
+    };
+
+    const entry = buildVaultEntry(
+      item,
+      draft,
+      [{ ...newApplication(), appName: "Catalog" }],
+      getPendingSecret(" EXTRA ", " value ", draft.values),
+    );
+
+    expect(entry.appName).toBe("Catalog (2)");
+    expect(Object.keys(entry.values)).toEqual(["CHANGED", "EXTRA", "OLD"]);
+    expect(entry.values).toEqual({
+      CHANGED: "new",
+      EXTRA: "value",
+      OLD: "  keep surrounding text  ",
+    });
+    expect(entry.allowedAddresses).toEqual(["10.0.0.0/8"]);
+  });
+
+  it("requires a complete pending secret only when one was started", () => {
+    const draft = {
+      appName: "Catalog",
+      values: { TOKEN: "value" },
+      allowedAddresses: [],
+      allowedUserAgents: [],
+    };
+
+    expect(canApplyVaultEntry(draft, getPendingSecret("", "", draft.values), false)).toBe(true);
+    expect(canApplyVaultEntry(draft, getPendingSecret("NEW", "", draft.values), false)).toBe(false);
+    expect(canApplyVaultEntry(draft, getPendingSecret("", "", draft.values), true)).toBe(false);
   });
 
   it("groups distinct suggestions by source and includes only the requested rule list", () => {

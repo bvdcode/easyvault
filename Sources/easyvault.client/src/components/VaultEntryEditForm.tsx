@@ -20,7 +20,11 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-toastify";
 import type { VaultData } from "../types";
-import { uniqueName } from "../utils/vaultEditor";
+import {
+  buildVaultEntry,
+  canApplyVaultEntry,
+  getPendingSecret,
+} from "../utils/vaultEditor";
 import AllowedValuesEditor from "./AllowedValuesEditor";
 import { SecretField } from "./SecretField";
 import SecretValuesEditor from "./SecretValuesEditor";
@@ -47,17 +51,14 @@ const VaultEntryEditForm = ({ item, apps, onApply, onClose }: VaultEntryEditForm
   const [newValue, setNewValue] = useState("");
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const others = useMemo(() => apps.filter((app) => app.keyId !== item.keyId), [apps, item.keyId]);
-  const key = newKey.trim();
-  const value = newValue.trim();
-  const duplicate = Object.prototype.hasOwnProperty.call(values, key);
-  const canAdd = !!key && !!value && !duplicate;
+  const pending = getPendingSecret(newKey, newValue, values);
   const count = Object.keys(values).length;
-  const pendingRule = !!(address.trim() || agent.trim());
-  const pendingPair = !!(key || value);
-  const canApply = appName.trim() && !pendingRule && (pendingPair ? canAdd : count > 0);
+  const pendingRule = Boolean(address.trim() || agent.trim());
+  const draft = { appName, values, allowedAddresses: addresses, allowedUserAgents: agents };
+  const canApply = canApplyVaultEntry(draft, pending, pendingRule);
 
   const add = () => {
-    setValues({ [key]: value, ...values });
+    setValues({ [pending.key]: pending.value, ...values });
     setNewKey("");
     setNewValue("");
   };
@@ -67,26 +68,17 @@ const VaultEntryEditForm = ({ item, apps, onApply, onClose }: VaultEntryEditForm
       return;
     }
 
-    const name = uniqueName(appName.trim(), others);
-    if (name !== appName.trim()) {
-      toast.info(t("vaultList.nameAdjusted", { newName: name }));
+    const entry = buildVaultEntry(
+      item,
+      draft,
+      others,
+      pending,
+    );
+    if (entry.appName !== appName.trim()) {
+      toast.info(t("vaultList.nameAdjusted", { newName: entry.appName }));
     }
 
-    const entries = Object.entries(values).map(([name, secret]) => [
-      name,
-      item.values[name] === secret ? secret : secret.trim(),
-    ]);
-    if (canAdd) {
-      entries.push([key, value]);
-    }
-    entries.sort(([left], [right]) => left.localeCompare(right));
-    onApply({
-      ...item,
-      appName: name,
-      values: Object.fromEntries(entries),
-      allowedAddresses: addresses,
-      allowedUserAgents: agents,
-    });
+    onApply(entry);
     setOpen(false);
   };
 
@@ -231,8 +223,8 @@ const VaultEntryEditForm = ({ item, apps, onApply, onClose }: VaultEntryEditForm
               newValue={newValue}
               onKeyChange={setNewKey}
               onValueChange={setNewValue}
-              duplicate={duplicate}
-              canAdd={canAdd}
+              duplicate={pending.duplicate}
+              canAdd={pending.canAdd}
               onAdd={add}
             />
           </Paper>
